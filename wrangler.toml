@@ -1,0 +1,10 @@
+# 명령어 배포용 설정: AI 연결(바인딩)이 자동으로 들어갑니다.
+name = "roomlens"
+main = "dist/worker.js"
+compatibility_date = "2026-10-01"
+
+[ai]
+binding = "AI"
+
+[observability]
+enabled = true

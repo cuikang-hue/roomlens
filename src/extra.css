@@ -1,0 +1,23 @@
+[hidden] { display: none !important; }
+:root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+video.feed { background: #060606; }
+.empty { pointer-events: auto; }
+.chip-btn { justify-self: center; font-size: 13px; font-weight: 700; padding: 9px 14px; border-radius: 999px; background: var(--paper); color: var(--on-paper); }
+.flash { position: absolute; inset: 0; background: #fff; z-index: 9; pointer-events: none; animation: flash .22s ease-out forwards; }
+@keyframes flash { from { opacity: .9; } to { opacity: 0; } }
+.frames { display: flex; gap: 6px; justify-content: center; margin-top: 10px; position: relative; }
+.frames i { width: 22px; height: 14px; border-radius: 3px; border: 1px solid var(--faint); }
+.frames i.on { background: var(--amber); border-color: var(--amber); }
+.dev > div { position: relative; }
+.err, .errcard { white-space: pre-line; }
+.pr-btn { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--amber); font-variant-numeric: tabular-nums; padding: 5px 9px; border-radius: 8px; border: 1px solid rgba(241,181,77,.45); background: rgba(241,181,77,.08); white-space: nowrap; }
+.pr-btn:active { transform: translateY(1px); }
+.sheet .eyebrow { margin-bottom: 2px; }
+.plinks { display: grid; gap: 8px; margin: 4px 0 14px; }
+.plink { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); padding: 14px; border-radius: 12px; background: #121211; border: 1px solid var(--edge-hi); }
+.plink b { font-size: 15px; }
+.plink span { font-size: 12px; color: var(--dim); }
+.plink i { font-style: normal; color: var(--dim); font-size: 18px; }
+.plink.nv { border-color: #1f7a3f; }
+.plink.nv b { color: #5fd38a; }
+.plink.oh b { color: #8fdcf4; }
