@@ -6,7 +6,7 @@
 
 // ▼ 여기 값만 바꿔서 운영하세요 ▼
 const CONFIG = {
-  FREE_PER_DEVICE: 3, // 기기(브라우저)당 하루 무료 생성 횟수
+  FREE_PER_DEVICE: 10, // 기기(브라우저)당 하루 무료 생성 횟수 (전체 무료량은 Cloudflare 하루 10,000 뉴런)
   VISION_MODEL: "@cf/meta/llama-4-scout-17b-16e-instruct", // 사진 분석
   VISION_FALLBACK: "@cf/google/gemma-3-12b-it", // 위 모델 실패 시 (같은 방식으로 사진 전달)
   IMAGE_MODEL: "@cf/black-forest-labs/flux-2-klein-4b", // 리디자인 이미지
@@ -31,6 +31,14 @@ const INTENSITY = [
   ["가구 대부분 교체", "replace most of the furniture and rearrange the layout"],
   ["전면 스타일링", "fully restyle the room with all-new furniture, lighting, wall color and finishes"],
 ];
+
+const SPACE_EN = { living: "living room", bedroom: "bedroom", studio: "studio apartment", office: "office", workroom: "workshop", kitchen: "kitchen" };
+
+/* ── 운영자 무제한 패스: Cloudflare Secret OWNER_KEY 와 같은 값을 보내면 횟수 제한 없음 ── */
+function isOwner(req, env) {
+  const k = req.headers.get("x-owner-key");
+  return !!(env.OWNER_KEY && k && k === env.OWNER_KEY);
+}
 
 /* ── 무료 횟수: 서명된 쿠키 (KST 날짜 기준) ─────────────────── */
 const COOKIE = "rl_q";
@@ -106,7 +114,7 @@ palette 4개, problems 2~3개, layout 3~4개, items 4~6개.`;
 async function askVision(env, model, prompt, dataUrl) {
   const r = await env.AI.run(model, {
     messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: dataUrl } }] }],
-    max_tokens: 1800,
+    max_tokens: 1300,
     temperature: 0.6,
   });
   return parseLoose(r?.response ?? r?.result ?? r);
@@ -130,7 +138,7 @@ async function runVision(env, prompt, dataUrl) {
 
 async function analyze(req, env) {
   const used = await getUsed(req, env);
-  if (used >= CONFIG.FREE_PER_DEVICE) return json({ error: "오늘 무료 필름을 모두 썼어요. 내일 다시 충전돼요.", remaining: 0 }, 429);
+  if (!isOwner(req, env) && used >= CONFIG.FREE_PER_DEVICE) return json({ error: "오늘 무료 필름을 모두 썼어요. 내일 다시 충전돼요.", remaining: 0 }, 429);
   const form = await req.formData();
   const dataUrl = String(form.get("photoUrl") || "");
   if (!dataUrl.startsWith("data:image/")) return json({ error: "사진이 없어요. 앱을 새로고침한 뒤 다시 찍어 주세요." }, 400);
@@ -154,14 +162,21 @@ async function analyze(req, env) {
 
 /* ── 2) 리디자인 이미지 ─────────────────────────────────────── */
 async function render(req, env) {
+  const owner = isOwner(req, env);
   const used = await getUsed(req, env);
-  if (used >= CONFIG.FREE_PER_DEVICE) return json({ error: "오늘 무료 필름을 모두 썼어요.", remaining: 0 }, 429);
+  if (!owner && used >= CONFIG.FREE_PER_DEVICE) return json({ error: "오늘 무료 필름을 모두 썼어요.", remaining: 0 }, 429);
   const form = await req.formData();
   const ref = form.get("ref"); // 브라우저에서 512px 미만으로 줄여서 보냄
-  const prompt = String(form.get("prompt") || "").slice(0, 1800);
-  const w = Math.min(1920, Math.max(256, Math.round(Number(form.get("w") || 1024) / 16) * 16));
-  const h = Math.min(1920, Math.max(256, Math.round(Number(form.get("h") || 768) / 16) * 16));
-  if (!ref || typeof ref === "string" || !prompt) return json({ error: "요청 정보가 부족해요." }, 400);
+  const w = Math.min(1920, Math.max(256, Math.round(Number(form.get("w") || 768) / 16) * 16));
+  const h = Math.min(1920, Math.max(256, Math.round(Number(form.get("h") || 576) / 16) * 16));
+  if (!ref || typeof ref === "string") return json({ error: "요청 정보가 부족해요." }, 400);
+  // 분석을 기다리지 않고 바로 그리기: 카메라 설정(공간·스타일·강도·메모)으로 지시문을 만듦
+  const st = STYLES[String(form.get("style") || "auto")] || STYLES.auto;
+  const it = INTENSITY[Math.min(5, Math.max(1, Number(form.get("intensity") || 3))) - 1];
+  const space = SPACE_EN[String(form.get("space") || "")] || "room";
+  const note = String(form.get("note") || "").slice(0, 200);
+  const extra = String(form.get("prompt") || "").slice(0, 1200);
+  const prompt = `Redesign this ${space} in a ${st[1]} style. Scope of change: ${it[1]}. Make it tidy, well organized and practical, with real purchasable furniture, cohesive colors and good lighting.${note ? ` The owner's request (Korean): ${note}.` : ""} ${extra}`;
 
   const fd = new FormData();
   fd.append("prompt",
@@ -173,8 +188,8 @@ async function render(req, env) {
 
   try {
     const r = await env.AI.run(CONFIG.IMAGE_MODEL, { multipart: { body: body.body, contentType: body.headers.get("content-type") } });
-    const now = used + 1;
-    const remaining = String(Math.max(0, CONFIG.FREE_PER_DEVICE - now));
+    const now = owner ? used : used + 1;
+    const remaining = owner ? "-1" : String(Math.max(0, CONFIG.FREE_PER_DEVICE - now));
     // 이미지가 파일 형태로 오면 변환하지 않고 그대로 브라우저에 넘김 (CPU 절약)
     if (r instanceof ReadableStream) {
       return new Response(r, { headers: { "content-type": "image/png", "x-remaining": remaining, "cache-control": "no-store", "set-cookie": await useCookie(now, env) } });
@@ -211,6 +226,7 @@ async function route(req, env) {
     if (url.pathname === "/api/health")
       return json({ ai: !!env.AI, secret: !!env.QUOTA_SECRET, models: { vision: CONFIG.VISION_MODEL, image: CONFIG.IMAGE_MODEL } });
     if (url.pathname === "/api/quota") {
+      if (isOwner(req, env)) return json({ remaining: -1, limit: -1, owner: true });
       const used = await getUsed(req, env);
       return json({ remaining: Math.max(0, CONFIG.FREE_PER_DEVICE - used), limit: CONFIG.FREE_PER_DEVICE });
     }

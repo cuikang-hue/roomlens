@@ -9,7 +9,7 @@
 | 새 인테리어 사진 | FLUX.2 klein 4B (사진 편집 AI) |
 
 - **무료 사용량**: 매일 10,000 뉴런 (오전 9시 초기화), 1회 현상 약 250 뉴런 → 전체 사용자 합쳐 **하루 약 40회**
-- **기기당 제한**: 하루 3회 (`src/api.js` 맨 위 `FREE_PER_DEVICE`)
+- **기기당 제한**: 하루 10회 (`src/api.js` 맨 위 `FREE_PER_DEVICE`)
 - **API 키 필요 없음**: Cloudflare 계정 하나와 "AI 연결(바인딩)"만 있으면 됩니다.
 
 ---
@@ -91,6 +91,18 @@ https://dash.cloudflare.com/sign-up 에서 이메일로 가입 → 메일 인증
 `wrangler.toml`에 AI 연결이 들어 있어서, 방법 B의 4단계(AI 연결)를 따로 할 필요가 없어요.
 
 ---
+
+## 운영자 무제한 패스 (내 폰은 횟수 제한 없이)
+1. Cloudflare 워커 → **Settings → Variables and Secrets → Add**
+2. Type **Secret**, Name **`OWNER_KEY`**, Value: 나만 아는 영문·숫자 (예: `roomlens-brander-2026`) → **Deploy**
+3. 내 폰에서 `https://roomlens.○○.workers.dev/?owner=그값` 을 한 번 열기
+4. 카운터가 **∞**로 바뀌면 끝. 이 폰에 저장돼서 다음부터는 그냥 주소로 열어도 무제한이에요.
+   - 해제: `?owner=` (값 없이) 로 한 번 열기
+- 운영자도 Cloudflare 전체 무료량(하루 10,000 뉴런, 약 40회)은 함께 써요. 그 이상은 Workers 유료 플랜이 필요해요.
+
+## 속도
+- 분석 AI와 사진 AI를 **동시에** 시작해요. 분석 결과는 나오는 대로 먼저 보여줘요.
+- 결과 사진은 긴 변 768px (`src/client.js`의 `outSize`). 더 선명하게 하려면 1024로 바꾸세요 (조금 느려짐).
 
 ## "서버 응답이 없다"고 나올 때
 - `dist/index.html`을 더블클릭해서 열면 AI가 작동하지 않아요. 화면만 있고 AI 서버(`worker.js`)가 없기 때문이에요. 반드시 Cloudflare에 배포한 주소 `https://roomlens.<내아이디>.workers.dev`로 여세요.

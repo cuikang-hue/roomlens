@@ -41,6 +41,15 @@ function priceLinks(kw, price) {
 const FILE_MODE = location.protocol === "file:";
 const FILE_MSG = "파일을 직접 열면 AI가 작동하지 않아요. Cloudflare에 배포한 주소(https://○○.workers.dev)로 열어 주세요.";
 
+// 운영자 패스: 주소 끝에 ?owner=비밀값 을 붙여 한 번 열면 이 기기에 저장돼 횟수 제한 없이 사용
+let OWNER = "";
+try {
+  const q = new URLSearchParams(location.search).get("owner");
+  if (q !== null) { q ? localStorage.setItem("rl_owner", q) : localStorage.removeItem("rl_owner"); history.replaceState(null, "", location.pathname); }
+  OWNER = localStorage.getItem("rl_owner") || "";
+} catch {}
+const authHeaders = () => (OWNER ? { "x-owner-key": OWNER } : {});
+
 const S = {
   view: "camera", space: "living", style: "auto", budget: 1, intensity: 3, note: "", grid: true, memo: false,
   facing: "environment", live: false, camErr: "",
@@ -54,7 +63,7 @@ function hex(c) { return /^#[0-9a-f]{6}$/i.test(String(c)) ? c : "#888888"; }
 function clamp(n, a, b) { return Math.min(b, Math.max(a, Number(n) || 0)); }
 
 if (FILE_MODE) S.error = FILE_MSG;
-fetch("/api/quota").then(r => r.json()).then(j => { S.remaining = j.remaining; updateCounter(); }).catch(() => {});
+fetch("/api/quota", { headers: authHeaders() }).then(r => r.json()).then(j => { S.remaining = j.remaining; updateCounter(); }).catch(() => {});
 // 배포 직후 점검: AI 연결(바인딩 이름 AI)이 빠졌으면 바로 알려 줌
 fetch("/api/health").then(r => r.json()).then(j => {
   if (!j.ai) { S.error = "AI가 아직 연결되지 않았어요. Cloudflare 워커 설정 → Bindings에서 Workers AI를 이름 AI로 추가하고 다시 배포해 주세요."; render(); }
@@ -92,7 +101,7 @@ async function setPhotoFrom(src, w, h) {
   const ref = canvasFrom(src, w, h, 496); // 이미지 모델 참조 사진은 512px 미만이어야 함
   const blob = await toBlob(big), refBlob = await toBlob(ref, .9);
   // 분석 AI용: 768px로 줄여 미리 글자(data URL)로 만들어 둠 → 서버가 따로 변환할 필요 없음
-  const visionUrl = canvasFrom(src, w, h, 768).toDataURL("image/jpeg", .8);
+  const visionUrl = canvasFrom(src, w, h, 640).toDataURL("image/jpeg", .8);
   if (S.photo) URL.revokeObjectURL(S.photo.url);
   S.photo = { url: URL.createObjectURL(blob), blob, refBlob, visionUrl, w: big.width, h: big.height };
   stopCam(); S.error = ""; S.result = null; S.afterUrl = "";
@@ -126,7 +135,7 @@ async function shoot() {
 async function post(url, fd) {
   if (FILE_MODE) throw new Error(FILE_MSG);
   let r;
-  try { r = await fetch(url, { method: "POST", body: fd, signal: ctl?.signal }); }
+  try { r = await fetch(url, { method: "POST", body: fd, headers: authHeaders(), signal: ctl?.signal }); }
   catch (e) {
     if (e?.name === "AbortError") throw e;
     throw new Error("서버에 연결하지 못했어요. 인터넷 연결과 앱 주소를 확인해 주세요.");
@@ -152,35 +161,46 @@ async function post(url, fd) {
 }
 
 function outSize(w, h) {
-  const sc = 1024 / Math.max(w, h);
+  const sc = 768 / Math.max(w, h); // 긴 변 768px: 폰 화면에 충분하고 생성이 빠름
   return [Math.round(w * sc / 16) * 16, Math.round(h * sc / 16) * 16];
 }
 
 async function develop() {
   if (S.remaining === 0) { S.error = "오늘 무료 필름을 모두 썼어요. 내일 다시 충전돼요."; return render(); }
-  S.view = "result"; S.priceSheet = -1; S.busy = "analyze"; S.error = ""; S.result = null; S.afterUrl = ""; S.afterBlob = null; S.pos = 50;
+  S.view = "result"; S.priceSheet = -1; S.busy = "both"; S.error = ""; S.result = null; S.afterUrl = ""; S.afterBlob = null; S.pos = 50;
   render(); window.scrollTo(0, 0);
   ctl = new AbortController();
   try {
+    // 분석과 사진 생성을 동시에 시작 → 기다리는 시간이 둘 중 긴 쪽만큼으로 줄어듦
     const fd = new FormData();
     fd.append("photoUrl", S.photo.visionUrl);
     for (const k of ["space", "style", "budget", "intensity", "note"]) fd.append(k, String(S[k]));
-    S.result = await post("/api/analyze", fd);
-    S.busy = "render"; render();
     const [w, h] = outSize(S.photo.w, S.photo.h);
     const fd2 = new FormData();
     fd2.append("ref", S.photo.refBlob, "ref.jpg");
-    fd2.append("prompt", String(S.result.imagePrompt || S.result.styleName || ""));
+    for (const k of ["space", "style", "intensity", "note"]) fd2.append(k, String(S[k]));
     fd2.append("w", String(w)); fd2.append("h", String(h));
-    const r = await post("/api/render", fd2);
-    if (r.blob) {
-      S.afterBlob = r.blob;
-    } else {
-      const bin = Uint8Array.from(atob(r.image), c => c.charCodeAt(0));
-      S.afterBlob = new Blob([bin], { type: bin[0] === 0x89 ? "image/png" : "image/jpeg" });
-    }
-    S.afterUrl = URL.createObjectURL(S.afterBlob);
-    if (Number.isFinite(r.remaining)) S.remaining = r.remaining;
+
+    const pAnalyze = post("/api/analyze", fd).then(a => {
+      S.result = a;
+      if (S.busy === "both") S.busy = "render";
+      render();
+    });
+    const pRender = post("/api/render", fd2).then(r => {
+      if (r.blob) {
+        S.afterBlob = r.blob;
+      } else {
+        const bin = Uint8Array.from(atob(r.image), c => c.charCodeAt(0));
+        S.afterBlob = new Blob([bin], { type: bin[0] === 0x89 ? "image/png" : "image/jpeg" });
+      }
+      S.afterUrl = URL.createObjectURL(S.afterBlob);
+      if (Number.isFinite(r.remaining)) S.remaining = r.remaining;
+      if (S.busy === "both") S.busy = "analyze";
+      render();
+    });
+    const [ra, rr] = await Promise.allSettled([pAnalyze, pRender]);
+    const failed = [ra, rr].filter(x => x.status === "rejected").map(x => x.reason);
+    if (failed.length) throw failed[0];
   } catch (e) {
     S.error = e.name === "AbortError" ? "현상을 멈췄어요." : e.message;
     if (e.status === 429) S.remaining = 0;
@@ -209,7 +229,7 @@ const ICON = {
   album: '<svg class="i" viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="m4 16 5-5 4 4 3-3 4 4"/><circle cx="15.5" cy="8.5" r="1.5"/></svg>',
   back: '<svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
 };
-const pad2 = n => n == null ? "--" : String(n).padStart(2, "0");
+const pad2 = n => n == null ? "--" : n < 0 ? "∞" : String(n).padStart(2, "0");
 function filmText() { return `${SPACES.find(s => s.id === S.space).code} · ${STYLES.find(s => s.id === S.style).code} · LV${S.intensity} · ₩${S.budget + 1}`; }
 function updateCounter() { document.querySelectorAll(".counter b").forEach(b => b.textContent = pad2(S.remaining)); }
 
@@ -283,10 +303,10 @@ function resultView() {
         <div class="split" style="left:${S.pos}%"><span>⇆</span></div>
         <span class="ctag l">BEFORE</span><span class="ctag r">AFTER</span>
         <input class="split-in" id="split" type="range" min="0" max="100" value="${S.pos}" aria-label="전후 비교">` : ""}
-      ${S.busy ? `<div class="dev"><div class="scan"></div><div>
-          <b>${S.busy === "analyze" ? "공간 읽는 중" : "새 인테리어 현상 중"}</b>
-          <span>${S.busy === "analyze" ? "구조·빛·동선 분석 · 10~20초" : "사진을 새로 그리고 있어요 · 10~30초"}</span>
-          <div class="frames"><i class="on"></i><i class="${S.busy === "render" ? "on" : ""}"></i><i></i></div>
+      ${S.busy && !S.afterUrl ? `<div class="dev"><div class="scan"></div><div>
+          <b>${S.busy === "both" ? "공간 읽고 새로 그리는 중" : S.busy === "render" ? "새 인테리어 현상 중" : "마무리 분석 중"}</b>
+          <span>${S.busy === "both" ? "분석과 사진을 동시에 만들어요" : S.busy === "render" ? "분석 결과는 아래에서 먼저 보세요" : "사진 완성 · 제안을 정리하고 있어요"}</span>
+          <div class="frames"><i class="on"></i><i class="${S.result ? "on" : ""}"></i><i class="${S.afterUrl ? "on" : ""}"></i></div>
           <button class="stop" data-a="stop">멈추기</button></div></div>` : ""}
       <div class="crop tl"></div><div class="crop tr"></div><div class="crop bl"></div><div class="crop br"></div>
     </section>
