@@ -1,4 +1,5 @@
 # 명령어 배포용 설정: AI 연결(바인딩)이 자동으로 들어갑니다.
+# 워커 이름(주소 roomlens.○○.workers.dev)은 Cloudflare에 연결된 이름과 같아야 해서 그대로 둠
 name = "roomlens"
 main = "dist/worker.js"
 compatibility_date = "2026-10-01"
@@ -8,3 +9,8 @@ binding = "AI"
 
 [observability]
 enabled = true
+
+# 출시용 사용량 카운터 — id 없이 두면 배포할 때 Cloudflare가 D1 데이터베이스를 자동으로 만들어 연결
+[[d1_databases]]
+binding = "DB"
+database_name = "homelens-usage"

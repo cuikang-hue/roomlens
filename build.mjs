@@ -14,7 +14,16 @@ const html = `<!doctype html>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="description" content="방을 찍으면 AI가 어울리는 인테리어를 추천하고 새 모습을 보여주는 카메라">
-<title>룸렌즈 - AI 인테리어 카메라</title>
+<title>홈렌즈 - AI 인테리어 카메라</title>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="홈렌즈 HOMELENS">
+<meta property="og:title" content="홈렌즈 · 찍으면, 바뀐 방이 보여요">
+<meta property="og:description" content="방을 찍으면 AI가 어울리는 인테리어를 추천하고 새 모습을 그려줘요. 하루 10번 무료.">
+<meta property="og:url" content="__ORIGIN__/">
+<meta property="og:image" content="__ORIGIN__/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon.svg">
@@ -34,5 +43,6 @@ ${client}
 const api = readFileSync("src/api.js", "utf8");
 mkdirSync("dist", { recursive: true });
 writeFileSync("dist/index.html", html);
-writeFileSync("dist/worker.js", `${api}\nconst HTML = ${JSON.stringify(html)};\n`);
+const og = readFileSync("assets/og.png").toString("base64");
+writeFileSync("dist/worker.js", `${api}\nconst HTML = ${JSON.stringify(html)};\nconst OG_PNG_B64 = ${JSON.stringify(og)};\n`);
 console.log("dist/worker.js", (Buffer.byteLength(readFileSync("dist/worker.js")) / 1024).toFixed(1), "KB");

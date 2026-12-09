@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────
-// 룸렌즈 · Cloudflare Workers 버전 (서버 부분)
+// 홈렌즈(HOMELENS) · Cloudflare Workers 버전 (서버 부분)
 // 무료: Workers AI 무료 사용량(하루 10,000 뉴런, 매일 09:00 KST 초기화)
-// 필요한 설정: Workers AI 바인딩 이름 "AI" 하나만.
+// 필요한 설정: Workers AI 바인딩 "AI" + D1 바인딩 "DB" (wrangler.toml에 적혀 있어 배포 때 자동 생성)
 // ─────────────────────────────────────────────────────────────
 
 // ▼ 여기 값만 바꿔서 운영하세요 ▼
@@ -10,6 +10,9 @@ const CONFIG = {
   VISION_MODEL: "@cf/meta/llama-4-scout-17b-16e-instruct", // 사진 분석
   VISION_FALLBACK: "@cf/google/gemma-3-12b-it", // 위 모델 실패 시 (같은 방식으로 사진 전달)
   IMAGE_MODEL: "@cf/black-forest-labs/flux-2-klein-4b", // 리디자인 이미지
+  // ── 출시용 안전장치 (D1 데이터베이스로 셈) ──
+  PER_NETWORK_PER_DAY: 30, // 같은 인터넷 주소(IP)에서 하루 최대 사진 수 — 시크릿 창 반복 사용 방지
+  DAILY_IMAGE_CAP: 2000, // 전체 사용자 합계 하루 최대 사진 수 — 요금 폭탄 방지 (1장 약 4원 → 하루 최대 약 8,000원)
 };
 
 const SPACES = { living: "거실", bedroom: "침실", studio: "원룸", office: "사무실", workroom: "작업실", kitchen: "주방" };
@@ -33,6 +36,56 @@ const INTENSITY = [
 ];
 
 const SPACE_EN = { living: "living room", bedroom: "bedroom", studio: "studio apartment", office: "office", workroom: "workshop", kitchen: "kitchen" };
+
+/* ── 출시용 사용량 카운터 (D1) ─────────────────────────────
+   kind: "img"(사진 생성) | "ana"(분석). 네트워크별·전체 하루 횟수를 셈.
+   DB가 없거나 오류가 나면 막지 않고 통과(쿠키 제한은 그대로 동작). */
+let dbReady = false;
+async function useDB(env) {
+  if (!env.DB) return null;
+  if (!dbReady) {
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS usage (day TEXT NOT NULL, k TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, k))").run();
+    dbReady = true;
+  }
+  return env.DB;
+}
+async function usageKeys(req, env, kind) {
+  const ip = req.headers.get("cf-connecting-ip") || "unknown";
+  const ipHash = await hmac(env.QUOTA_SECRET || "roomlens-default-secret", "ip:" + ip); // IP는 그대로 저장하지 않음
+  return { net: `${kind}:${ipHash}`, all: `${kind}:all` };
+}
+async function checkLimits(req, env, kind) {
+  try {
+    const db = await useDB(env);
+    if (!db) return null;
+    const { net, all } = await usageKeys(req, env, kind);
+    const { results } = await db.prepare("SELECT k, n FROM usage WHERE day = ? AND k IN (?, ?)").bind(today(), net, all).all();
+    const got = Object.fromEntries((results || []).map(r => [r.k, r.n]));
+    const netMax = kind === "img" ? CONFIG.PER_NETWORK_PER_DAY : CONFIG.PER_NETWORK_PER_DAY * 2;
+    const allMax = kind === "img" ? CONFIG.DAILY_IMAGE_CAP : CONFIG.DAILY_IMAGE_CAP * 2;
+    if ((got[all] || 0) >= allMax)
+      return json({ error: "오늘 준비한 무료 사진이 모두 소진됐어요. 내일 다시 열려요.", remaining: 0 }, 429);
+    if ((got[net] || 0) >= netMax)
+      return json({ error: "이 인터넷 연결에서 오늘 쓸 수 있는 무료 횟수를 모두 썼어요. 내일 다시 충전돼요.", remaining: 0 }, 429);
+    return null;
+  } catch (e) {
+    console.error("[limits] check failed", e?.message);
+    return null;
+  }
+}
+async function countUse(req, env, kind) {
+  try {
+    const db = await useDB(env);
+    if (!db) return;
+    const { net, all } = await usageKeys(req, env, kind);
+    const up = "INSERT INTO usage (day, k, n) VALUES (?, ?, 1) ON CONFLICT(day, k) DO UPDATE SET n = n + 1";
+    const stmts = [db.prepare(up).bind(today(), net), db.prepare(up).bind(today(), all)];
+    if (Math.random() < 0.02) stmts.push(db.prepare("DELETE FROM usage WHERE day < ?").bind(today())); // 지난 날짜 정리
+    await db.batch(stmts);
+  } catch (e) {
+    console.error("[limits] count failed", e?.message);
+  }
+}
 
 /* ── 운영자 무제한 패스: Cloudflare Secret OWNER_KEY 와 같은 값을 보내면 횟수 제한 없음 ── */
 function isOwner(req, env) {
@@ -138,7 +191,9 @@ async function runVision(env, prompt, dataUrl) {
 
 async function analyze(req, env) {
   const used = await getUsed(req, env);
-  if (!isOwner(req, env) && used >= CONFIG.FREE_PER_DEVICE) return json({ error: "오늘 무료 필름을 모두 썼어요. 내일 다시 충전돼요.", remaining: 0 }, 429);
+  const ownerA = isOwner(req, env);
+  if (!ownerA && used >= CONFIG.FREE_PER_DEVICE) return json({ error: "오늘 무료 필름을 모두 썼어요. 내일 다시 충전돼요.", remaining: 0 }, 429);
+  if (!ownerA) { const blocked = await checkLimits(req, env, "ana"); if (blocked) return blocked; }
   const form = await req.formData();
   const dataUrl = String(form.get("photoUrl") || "");
   if (!dataUrl.startsWith("data:image/")) return json({ error: "사진이 없어요. 앱을 새로고침한 뒤 다시 찍어 주세요." }, 400);
@@ -153,6 +208,7 @@ async function analyze(req, env) {
     if (!a) return json({ error: "AI 답을 읽지 못했어요. 다시 셔터를 눌러 주세요." }, 502);
     if (a.notRoom || !Array.isArray(a.items) || !a.items.length)
       return json({ error: "실내 공간을 찾지 못했어요. 방 전체가 보이도록 모서리에서 넓게 찍어 주세요." }, 422);
+    if (!ownerA) await countUse(req, env, "ana");
     return json(a);
   } catch (e) {
     const { status, error, detail } = aiError(e);
@@ -165,6 +221,7 @@ async function render(req, env) {
   const owner = isOwner(req, env);
   const used = await getUsed(req, env);
   if (!owner && used >= CONFIG.FREE_PER_DEVICE) return json({ error: "오늘 무료 필름을 모두 썼어요.", remaining: 0 }, 429);
+  if (!owner) { const blocked = await checkLimits(req, env, "img"); if (blocked) return blocked; }
   const form = await req.formData();
   const ref = form.get("ref"); // 브라우저에서 512px 미만으로 줄여서 보냄
   const w = Math.min(1920, Math.max(256, Math.round(Number(form.get("w") || 768) / 16) * 16));
@@ -189,6 +246,7 @@ async function render(req, env) {
   try {
     const r = await env.AI.run(CONFIG.IMAGE_MODEL, { multipart: { body: body.body, contentType: body.headers.get("content-type") } });
     const now = owner ? used : used + 1;
+    if (!owner) await countUse(req, env, "img");
     const remaining = owner ? "-1" : String(Math.max(0, CONFIG.FREE_PER_DEVICE - now));
     // 이미지가 파일 형태로 오면 변환하지 않고 그대로 브라우저에 넘김 (CPU 절약)
     if (r instanceof ReadableStream) {
@@ -218,13 +276,15 @@ export default {
 async function route(req, env) {
     const url = new URL(req.url);
     if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html"))
-      return new Response(HTML, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
+      return new Response(HTML.replaceAll("__ORIGIN__", url.origin), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
+    if (req.method === "GET" && url.pathname === "/og.png")
+      return new Response(Uint8Array.from(atob(OG_PNG_B64), c => c.charCodeAt(0)), { headers: { "content-type": "image/png", "cache-control": "public, max-age=86400" } });
     if (req.method === "GET" && url.pathname === "/manifest.webmanifest")
       return new Response(MANIFEST, { headers: { "content-type": "application/manifest+json" } });
     if (req.method === "GET" && url.pathname === "/icon.svg")
       return new Response(ICON_SVG, { headers: { "content-type": "image/svg+xml", "cache-control": "public, max-age=86400" } });
     if (url.pathname === "/api/health")
-      return json({ ai: !!env.AI, secret: !!env.QUOTA_SECRET, models: { vision: CONFIG.VISION_MODEL, image: CONFIG.IMAGE_MODEL } });
+      return json({ ai: !!env.AI, db: !!env.DB, secret: !!env.QUOTA_SECRET, owner_pass: !!env.OWNER_KEY, models: { vision: CONFIG.VISION_MODEL, image: CONFIG.IMAGE_MODEL } });
     if (url.pathname === "/api/quota") {
       if (isOwner(req, env)) return json({ remaining: -1, limit: -1, owner: true });
       const used = await getUsed(req, env);
@@ -240,7 +300,7 @@ async function route(req, env) {
 
 const ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#131312"/><circle cx="256" cy="256" r="150" fill="#2b2b29"/><circle cx="256" cy="256" r="118" fill="#d9d8d4"/><circle cx="330" cy="190" r="16" fill="#e5402f"/><path d="M110 110h60M110 110v60M402 110h-60M402 110v60M110 402h60M110 402v-60M402 402h-60M402 402v-60" stroke="#ece7df" stroke-width="18" stroke-linecap="round"/></svg>`;
 const MANIFEST = JSON.stringify({
-  name: "룸렌즈 - AI 인테리어 카메라", short_name: "룸렌즈", start_url: "/", display: "standalone",
+  name: "홈렌즈 - AI 인테리어 카메라", short_name: "홈렌즈", start_url: "/", display: "standalone",
   background_color: "#131312", theme_color: "#131312", lang: "ko",
   icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any maskable" }],
 });
