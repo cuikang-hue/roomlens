@@ -15,7 +15,9 @@ const CONFIG = {
   DAILY_IMAGE_CAP: 2000, // 전체 사용자 합계 하루 최대 사진 수 — 요금 폭탄 방지 (1장 약 4원 → 하루 최대 약 8,000원)
 };
 
-const SPACES = { living: "거실", bedroom: "침실", studio: "원룸", office: "사무실", workroom: "작업실", kitchen: "주방" };
+const SPACES = { living: "거실", bedroom: "침실", studio: "원룸", office: "사무실", workroom: "작업실", kitchen: "주방", corner: "방 코너", balcony: "베란다", bedside: "침대 옆(협탁 주변)", desk: "책상 주변", wall: "선반·벽면" };
+// 방 전체가 아니라 일부를 찍는 모드
+const SPOTS = new Set(["corner", "balcony", "bedside", "desk", "wall"]);
 const STYLES = {
   auto: ["AI 추천", "the style that best suits this room"],
   modern: ["모던", "clean modern"], minimal: ["미니멀", "warm minimalist"], scandi: ["북유럽", "Scandinavian"],
@@ -35,7 +37,7 @@ const INTENSITY = [
   ["전면 스타일링", "fully restyle the room with all-new furniture, lighting, wall color and finishes"],
 ];
 
-const SPACE_EN = { living: "living room", bedroom: "bedroom", studio: "studio apartment", office: "office", workroom: "workshop", kitchen: "kitchen" };
+const SPACE_EN = { living: "living room", bedroom: "bedroom", studio: "studio apartment", office: "office", workroom: "workshop", kitchen: "kitchen", corner: "room corner", balcony: "balcony / veranda", bedside: "bedside nook with a nightstand", desk: "desk setup", wall: "wall and shelf area" };
 
 /* ── 출시용 사용량 카운터 (D1) ─────────────────────────────
    kind: "img"(사진 생성) | "ana"(분석). 네트워크별·전체 하루 횟수를 셈.
@@ -154,12 +156,14 @@ function analysisPrompt(o) {
 - 변화 강도: ${o.intensity}/5 "${it[0]}"
 ${o.note ? "- 사용자 요청: " + String(o.note).slice(0, 200) : ""}
 
-창문·문·벽 위치·바닥·천장은 그대로라고 가정하고, 변화 강도 범위 안에서 가구 배치·조명·컬러·패브릭·소품으로 개선안을 만드세요.
+${SPOTS.has(o.space) ? `이 사진은 방 전체가 아니라 "${SPACES[o.space]}" 한 부분만 찍은 것입니다. 사진에 보이는 그 자리만 나만의 공간으로 꾸미는 제안을 하세요. 작은 공간이므로 아이템은 이 자리에 실제로 들어가는 크기로 고르세요.
+` : ""}창문·문·벽 위치·바닥·천장은 그대로라고 가정하고, 변화 강도 범위 안에서 가구 배치·조명·컬러·패브릭·소품으로 개선안을 만드세요.
 한국에서 쉽게 살 수 있는 아이템으로, 쇼핑몰에서 바로 검색되는 짧은 한국어 검색어를 붙이세요.
-사진이 실내 공간이 아니면 notRoom을 true로 하세요.
+방 전체가 아니어도 됩니다. 코너·베란다·침대 옆·책상·선반·벽면처럼 공간의 일부만 보여도 그 부분을 꾸미는 제안을 하세요.
+사람 얼굴, 음식, 문서, 바깥 거리처럼 꾸밀 실내·베란다 공간이 전혀 없는 사진일 때만 notRoom을 true로 하세요.
 
 반드시 아래 JSON 하나만 출력하세요. 설명 문장 금지. imagePrompt만 영어, 나머지는 한국어.
-{"notRoom":false,"styleName":"짧은 스타일 이름","spaceSummary":"현재 공간 상태 2문장","palette":[{"name":"색 이름","hex":"#RRGGBB"}],"problems":["문제점"],"layout":[{"title":"배치 제안","detail":"구체적 위치와 이유 1~2문장"}],"items":[{"name":"아이템","category":"가구|조명|패브릭|수납|소품|식물","why":"필요한 이유 1문장","keyword":"쇼핑 검색어","price":"예: 10~20만원"}],"imagePrompt":"English. Describe the redesigned version of THIS exact room: name each furniture piece, material and color, where it sits relative to the window/walls, the lighting and wall color. ${it[1]}. Style: ${st[1]}."}
+{"notRoom":false,"styleName":"짧은 스타일 이름","spaceSummary":"현재 공간 상태 2문장","palette":[{"name":"색 이름","hex":"#RRGGBB"}],"problems":["문제점"],"layout":[{"title":"배치 제안","detail":"구체적 위치와 이유 1~2문장"}],"items":[{"name":"아이템","category":"가구|조명|패브릭|수납|소품|식물","why":"필요한 이유 1문장","keyword":"쇼핑 검색어","price":"예: 10~20만원"}],"imagePrompt":"English. Describe the redesigned version of THIS exact space (a whole room or just a corner, desk, bedside or balcony — keep the same framing): name each furniture piece, material and color, where it sits relative to the window/walls, the lighting and wall color. ${it[1]}. Style: ${st[1]}."}
 palette 4개, problems 2~3개, layout 3~4개, items 4~6개.`;
 }
 
@@ -207,7 +211,7 @@ async function analyze(req, env) {
     const a = await runVision(env, analysisPrompt(o), dataUrl);
     if (!a) return json({ error: "AI 답을 읽지 못했어요. 다시 셔터를 눌러 주세요." }, 502);
     if (a.notRoom || !Array.isArray(a.items) || !a.items.length)
-      return json({ error: "실내 공간을 찾지 못했어요. 방 전체가 보이도록 모서리에서 넓게 찍어 주세요." }, 422);
+      return json({ error: "꾸밀 공간을 찾지 못했어요. 방 전체나 코너·책상·침대 옆·베란다처럼 꾸미고 싶은 곳을 찍어 주세요." }, 422);
     if (!ownerA) await countUse(req, env, "ana");
     return json(a);
   } catch (e) {
@@ -233,11 +237,13 @@ async function render(req, env) {
   const space = SPACE_EN[String(form.get("space") || "")] || "room";
   const note = String(form.get("note") || "").slice(0, 200);
   const extra = String(form.get("prompt") || "").slice(0, 1200);
-  const prompt = `Redesign this ${space} in a ${st[1]} style. Scope of change: ${it[1]}. Make it tidy, well organized and practical, with real purchasable furniture, cohesive colors and good lighting.${note ? ` The owner's request (Korean): ${note}.` : ""} ${extra}`;
+  const spotKey = String(form.get("space") || "");
+  const spotNote = SPOTS.has(spotKey) ? ` This photo shows only part of a home (${space}); restyle just this spot and keep the exact same framing, do not zoom out or show the rest of the room.` : "";
+  const prompt = `Redesign this ${space} in a ${st[1]} style.${spotNote} Scope of change: ${it[1]}. Make it tidy, well organized and practical, with real purchasable furniture, cohesive colors and good lighting.${note ? ` The owner's request (Korean): ${note}.` : ""} ${extra}`;
 
   const fd = new FormData();
   fd.append("prompt",
-    `Edit the reference photo of a room into a professionally redesigned interior. Keep the exact same camera angle, perspective, room shape, walls, windows, doors, floor and ceiling. ${prompt} Photorealistic interior photography, natural daylight, high detail. No people, no text, no watermark.`);
+    `Edit the reference photo of this space (a whole room or just one spot of a home) into a professionally styled interior. Keep the exact same camera angle, framing and perspective, and keep the existing walls, windows, doors and floor in place. ${prompt} Photorealistic interior photography, natural daylight, high detail. No people, no text, no watermark.`);
   fd.append("input_image_0", ref, "room.jpg");
   fd.append("width", String(w));
   fd.append("height", String(h));

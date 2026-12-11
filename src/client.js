@@ -2,6 +2,10 @@ const SPACES = [
   { id: "living", label: "거실", code: "LIV" }, { id: "bedroom", label: "침실", code: "BED" },
   { id: "studio", label: "원룸", code: "ONE" }, { id: "office", label: "사무실", code: "OFC" },
   { id: "workroom", label: "작업실", code: "WRK" }, { id: "kitchen", label: "주방", code: "KIT" },
+  // 공간 일부만 찍어도 꾸며요
+  { id: "corner", label: "코너", code: "CRN" }, { id: "balcony", label: "베란다", code: "BAL" },
+  { id: "bedside", label: "침대 옆", code: "BSD" }, { id: "desk", label: "책상", code: "DSK" },
+  { id: "wall", label: "선반·벽", code: "WAL" },
 ];
 const STYLES = [
   { id: "auto", label: "AI 추천", code: "AI" }, { id: "modern", label: "모던", code: "MOD" },
@@ -51,6 +55,7 @@ try {
 const authHeaders = () => (OWNER ? { "x-owner-key": OWNER } : {});
 
 const S = {
+  wide: true, // 초광각 우선
   view: "camera", space: "living", style: "auto", budget: 1, intensity: 3, note: "", grid: true, memo: false,
   facing: "environment", live: false, camErr: "",
   photo: null, busy: "", error: "", result: null, afterUrl: "", afterBlob: null, pos: 50, remaining: null, toast: "", priceSheet: -1,
@@ -70,12 +75,41 @@ fetch("/api/health").then(r => r.json()).then(j => {
 }).catch(() => {});
 
 /* ── camera ───────────────────────────────────────────────── */
+// 넓게 찍기: 초광각(0.5×) 렌즈가 있으면 기본으로 사용
+const LENS = { probed: false, ultraId: "", zoomMin: 1, hasWide: false };
+async function probeLenses() {
+  LENS.probed = true;
+  try {
+    const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+    const ultra = cams.find(d => /ultra|초광각|0\.5/i.test(d.label) && !/front|전면|user/i.test(d.label));
+    if (ultra) LENS.ultraId = ultra.deviceId; // 아이폰: "후면 초광각 카메라"
+  } catch {}
+}
+async function applyZoom(track) {
+  // 안드로이드 크롬: 줌 값을 1보다 작게 내리면 초광각으로 전환됨
+  try {
+    const caps = track.getCapabilities?.() || {};
+    if (caps.zoom && caps.zoom.min < 1) {
+      LENS.zoomMin = caps.zoom.min; LENS.hasWide = true;
+      await track.applyConstraints({ advanced: [{ zoom: S.wide ? caps.zoom.min : 1 }] });
+    }
+  } catch {}
+}
 async function startCam() {
   stopCam();
   if (S.photo || S.view !== "camera") return;
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("unsupported");
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: S.facing, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
+    const size = { width: { ideal: 1920 }, height: { ideal: 1440 } };
+    const back = S.facing === "environment";
+    const useUltra = back && S.wide && LENS.ultraId;
+    stream = await navigator.mediaDevices.getUserMedia({ video: useUltra ? { deviceId: { exact: LENS.ultraId }, ...size } : { facingMode: S.facing, ...size }, audio: false });
+    if (back && !LENS.probed) {
+      await probeLenses(); // 권한을 받은 뒤에야 렌즈 이름이 보임
+      if (LENS.ultraId && S.wide) { LENS.hasWide = true; return startCam(); }
+    }
+    if (LENS.ultraId) LENS.hasWide = true;
+    if (back && !useUltra) await applyZoom(stream.getVideoTracks()[0]);
     const v = $("#video");
     if (!v || S.photo) return stopCam();
     v.srcObject = stream; await v.play().catch(() => {});
@@ -84,6 +118,14 @@ async function startCam() {
     S.live = false; S.camErr = "카메라를 켤 수 없어요. 권한을 허용하거나 ALBUM에서 사진을 불러오세요.";
   }
   renderFinderState();
+  updateLensChip();
+}
+function updateLensChip() {
+  const b = $("#lens");
+  if (!b) return;
+  b.hidden = !(S.live && S.facing === "environment" && LENS.hasWide);
+  b.textContent = S.wide ? (LENS.zoomMin < 1 && !LENS.ultraId ? `${LENS.zoomMin}×` : "0.5×") : "1×";
+  b.classList.toggle("on", S.wide);
 }
 function stopCam() { stream?.getTracks().forEach(t => t.stop()); stream = null; S.live = false; }
 
@@ -259,6 +301,7 @@ function cameraView() {
       ${S.grid ? '<div class="grid"></div>' : ""}
       <div class="crop tl"></div><div class="crop tr"></div><div class="crop bl"></div><div class="crop br"></div>
       <div class="film">${filmText()}</div>
+      ${S.photo ? "" : '<button class="lens-chip on" id="lens" data-a="lens" hidden aria-label="렌즈 전환">0.5×</button>'}
       ${S.photo ? '<div class="tag">다이얼 맞추고 셔터를 누르세요</div>' : ""}
       <div class="ruler">
         <span class="ruler-cap">전면</span>
@@ -279,7 +322,7 @@ function cameraView() {
       <button class="shutter" data-a="shoot" aria-label="${S.photo ? "현상하기" : "촬영"}"><span class="face"></span></button>
       <button class="side budget" data-a="budget" aria-label="예산 ${BUDGETS[S.budget]}원"><b>₩</b><i class="pips">${BUDGETS.map((_, i) => `<u class="${i <= S.budget ? "on" : ""}"></u>`).join("")}</i><small>${BUDGETS[S.budget]}</small></button>
     </footer>
-    <p class="hint">${S.remaining === 0 ? "오늘 무료 필름을 다 썼어요 · 내일 다시 충전돼요" : S.photo ? "셔터 = AI 현상 · NEW = 다시 찍기" : "셔터 = 촬영 · ALBUM = 저장된 사진"}</p>
+    <p class="hint">${S.remaining === 0 ? "오늘 무료 필름을 다 썼어요 · 내일 다시 충전돼요" : S.photo ? "셔터 = AI 현상 · NEW = 다시 찍기" : "방 전체도, 코너·책상·침대 옆도 OK · 셔터 = 촬영"}</p>
   </div>
   ${S.memo ? `<div class="sheet-bg" data-a="memo-close"><div class="sheet" data-stop>
     <h3>요청 메모</h3><p>AI 디자이너에게 전할 말을 적어 주세요.</p>
@@ -409,7 +452,14 @@ function bindCamera() {
     }
   });
   $("#memo")?.addEventListener("input", e => { S.note = e.target.value; });
+  // 고른 공간 모드가 화면 안에 보이도록 가운데로
+  const onMode = document.querySelector(".modes .on");
+  if (onMode) {
+    const nav = onMode.parentElement, r = onMode.getBoundingClientRect(), q = nav.getBoundingClientRect();
+    nav.scrollLeft += (r.left + r.width / 2) - (q.left + q.width / 2);
+  }
   renderFinderState();
+  updateLensChip();
 }
 
 document.addEventListener("click", e => {
@@ -421,6 +471,7 @@ document.addEventListener("click", e => {
   if (el.classList.contains("sheet-bg") && e.target.closest("[data-stop]")) return; // 시트 안쪽 클릭은 닫지 않음
   switch (a) {
     case "grid": S.grid = !S.grid; break;
+    case "lens": S.wide = !S.wide; navigator.vibrate?.(8); startCam(); return;
     case "flip": S.facing = S.facing === "environment" ? "user" : "environment"; stopCam(); break;
     case "clear": if (S.photo) URL.revokeObjectURL(S.photo.url); S.photo = null; S.error = ""; break;
     case "memo": S.memo = true; render(); setTimeout(() => $("#memo")?.focus(), 50); return;

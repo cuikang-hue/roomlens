@@ -21,3 +21,11 @@ video.feed { background: #060606; }
 .plink.nv { border-color: #1f7a3f; }
 .plink.nv b { color: #5fd38a; }
 .plink.oh b { color: #8fdcf4; }
+/* 넓게 보기: 카메라 화면을 자르지 않고 전체를 보여줌 */
+.cam .feed { object-fit: contain; }
+.lens-chip { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5; min-width: 46px; height: 32px; padding: 0 10px; border-radius: 999px; font: 700 13px var(--mono); color: var(--ink); background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.35); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.lens-chip.on { color: var(--amber); border-color: rgba(241,181,77,.7); }
+/* 공간 모드가 많아져서 가로 스크롤: 가운데 정렬은 유지하되 왼쪽 끝이 잘리지 않게 */
+.modes { justify-content: flex-start; }
+.modes > :first-child { margin-left: auto; }
+.modes > :last-child { margin-right: auto; }
