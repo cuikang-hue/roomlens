@@ -18,11 +18,33 @@ const CONFIG = {
 const SPACES = { living: "거실", bedroom: "침실", studio: "원룸", office: "사무실", workroom: "작업실", kitchen: "주방", corner: "방 코너", balcony: "베란다", bedside: "침대 옆(협탁 주변)", desk: "책상 주변", wall: "선반·벽면" };
 // 방 전체가 아니라 일부를 찍는 모드
 const SPOTS = new Set(["corner", "balcony", "bedside", "desk", "wall"]);
+// 스타일 레시피: [한국어 이름, 영어 레시피(대표 가구·소재·색·조명·분위기)]
+// 핀터레스트·샤오홍슈에서 반응 좋은 "나만의 공간" 무드 위주
 const STYLES = {
-  auto: ["AI 추천", "the style that best suits this room"],
-  modern: ["모던", "clean modern"], minimal: ["미니멀", "warm minimalist"], scandi: ["북유럽", "Scandinavian"],
-  japandi: ["재팬디", "Japandi"], wood: ["우드톤", "natural warm wood-tone"], midcentury: ["미드센추리", "mid-century modern"],
-  vintage: ["빈티지", "cozy vintage"], hotel: ["호텔식", "calm boutique-hotel"],
+  auto: ["AI 추천", "the most Pinterest-worthy cozy style that suits this space"],
+  midcentury: ["미드센추리", "warm mid-century modern: walnut-frame lounge chair with a rust-orange textured cushion, tapered-leg round walnut side table, linen drum-shade floor lamp, chunky cream knit throw, cream textured rug, sheer linen curtains; golden afternoon sunlight"],
+  retro70: ["레트로 오렌지", "1970s retro orange mood: glossy orange mushroom table lamp, walnut sideboard, record player with vinyl records leaning on the wall, bold round wall clock, cognac leather chair, small potted plants; warm amber evening glow"],
+  bauhaus: ["바우하우스", "Bauhaus modern: chrome tubular-steel side table with glass shelves, framed Bauhaus geometric poster in mustard, red and black, glossy orange dome arc floor lamp, stacked art books, dried pampas in a glass vase, burnt-orange sofa, warm beige walls; soft warm light"],
+  sunset: ["선셋 무드", "golden-hour sunset mood: warm orange sunlight with long leaf shadows on cream walls, stacked orange glass table lamp, round convex wall mirror, arched travel art prints in thin wood frames, striped roman shade, tall money tree plant"],
+  cozygreen: ["코지 그린", "Xiaohongshu cozy green nook: cream boucle loveseat, moss-green shag rug, green velvet and floral cushions, black arc floor lamp with a linen shade, cloud-shaped black coffee table, abstract art posters on the wall, small wooden bookshelf, tulips in glass vases, woven rattan basket; soft warm light"],
+  maximal: ["맥시 레트로", "eclectic retro maximalist: gallery wall of vintage jazz, Bauhaus and travel posters, orange lounge chair, chrome wire shelving full of vinyl records, glowing moon lamp, trailing pothos and monstera plants, white faux-fur rug, string fairy lights; warm golden glow"],
+  colorpop: ["컬러팝", "playful color-pop: navy-and-white striped beanbag sofa, blue checkerboard rug layered on jute, glossy red side table, cobalt mushroom table lamp, wavy blue mirror, red wall cubes and blue floating shelves with rainbow-ordered books, pleated paper pendant, terrazzo side table; bright daylight"],
+  jungle: ["플랜테리어", "urban-jungle plant lover: hanging plants and trailing vines, vintage enamel pendant lamps, wall shelves with a coffee station, glowing orb lamp, low round wooden table, deep blue boucle sofa with a kilim cushion, blue low-pile rug, dried flowers; warm dim evening lighting"],
+  showa: ["쇼와 레트로", "Asian retro home: honey-wood chest of drawers and glass-door cabinet, rice-paper floor lamp, cream retro mini fridge, striped-cushion folding bench, cloud-shaped wooden coffee table, colorful striped woven rugs, cute figurines, sheer white curtains, fiddle-leaf fig; bright soft daylight"],
+  listening: ["리스닝룸", "vinyl listening room: walnut credenza packed with LP records, turntable and vintage amplifier, wooden bookshelf speakers, cognac leather lounge chair, linen drum floor lamp, minimal framed abstract art; warm evening lamplight"],
+  library: ["체커 라이브러리", "vintage library lounge: low teak bookcases full of books, gallery wall of black, cream and orange art prints in mixed frames, brown-and-cream checkerboard rug, white plaster bust, glowing globe floor lamp, teddy pumpkin poufs, white low lounge sofa, red mushroom lamp, wire magazine rack; cozy warm light"],
+  wabisabi: ["와비사비", "wabi-sabi calm: limewash plaster walls, low wooden daybed with linen cushions in sand and terracotta, tall potted tree, rustic clay pots, slim wooden bookcase, copper floor lamp, muted earthy palette; dramatic sunlight with leaf shadows"],
+  cafe: ["베란다 카페", "small cafe-like nook: white linen curtains on a black rod, white paper lantern pendant, wooden armchair with a white cushion, small round wooden stool table, floating wooden shelf with candles and books, ZZ plant in a woven basket, vintage runner rug on wood deck tiles; airy daylight"],
+  boho: ["보헤미안 나이트", "bohemian night: rattan and rope armchairs with cushions, aztec kilim rug, round rattan coffee table, jute pouf, glowing moon lamp, small table lamps, large tropical plants in baskets, candle lantern; warm evening glow"],
+  chrome: ["모던 크롬", "modern Korean apartment gallery look: modular chrome-and-glass cabinet displaying ceramics, wire-mesh designer chairs, chrome round glass side table, vintage glass dome pendant, bonsai and small potted trees, terracotta floor tiles; golden-hour light"],
+  artposter: ["아트 포스터", "art-poster cozy home: large quirky illustrated art poster, glowing mushroom lamps, round wooden bistro table with wooden chairs, brass branch chandelier with globe bulbs, potted plants on the windowsill, glass coffee table stacked with design magazines, persian rug, bookshelf; warm evening light"],
+  modern: ["모던", "clean modern: sleek low sofa, neutral greys and white, matte black accents, minimal decor; soft daylight"],
+  minimal: ["미니멀", "warm minimalist: few essential pieces, light oak, cream and beige textiles, hidden storage, uncluttered surfaces; soft natural light"],
+  scandi: ["북유럽", "Scandinavian: light oak furniture, white walls, wool throw, simple pendant, green plants, soft grey textiles; bright daylight"],
+  japandi: ["재팬디", "Japandi: low oak furniture, paper lamp, linen, stone and ceramic accents, neutral earthy tones; calm soft light"],
+  wood: ["우드톤", "natural warm wood-tone: oak and walnut furniture, rattan accents, beige linen, warm lamps"],
+  vintage: ["빈티지", "cozy vintage: antique wood furniture, patterned rug, brass lamps, framed old prints, books"],
+  hotel: ["호텔식", "calm boutique hotel: upholstered headboard or sofa, layered neutral textiles, symmetrical lamps, hidden storage; warm indirect lighting"],
 };
 const BUDGETS = [
   ["~50만", "소품·조명·패브릭 위주, 큰 가구 교체 최소화"],
@@ -151,7 +173,7 @@ function analysisPrompt(o) {
   const bd = BUDGETS[o.budget] || BUDGETS[1];
   const it = INTENSITY[(o.intensity || 3) - 1] || INTENSITY[2];
   return `당신은 한국 주거·업무 공간 전문 인테리어 디자이너입니다. 사진은 사용자의 "${SPACES[o.space] || "공간"}"입니다.
-- 원하는 스타일: ${st[0]}${o.style === "auto" ? " (이 공간에 가장 어울리는 스타일을 직접 고르세요)" : ""}
+- 원하는 스타일: ${st[0]}${o.style === "auto" ? " (이 공간에 가장 어울리는 스타일을 직접 고르세요)" : ` — 참고 레시피(영어): ${st[1]}`}
 - 예산: ${bd[0]}원 (${bd[1]})
 - 변화 강도: ${o.intensity}/5 "${it[0]}"
 ${o.note ? "- 사용자 요청: " + String(o.note).slice(0, 200) : ""}
@@ -239,11 +261,11 @@ async function render(req, env) {
   const extra = String(form.get("prompt") || "").slice(0, 1200);
   const spotKey = String(form.get("space") || "");
   const spotNote = SPOTS.has(spotKey) ? ` This photo shows only part of a home (${space}); restyle just this spot and keep the exact same framing, do not zoom out or show the rest of the room.` : "";
-  const prompt = `Redesign this ${space} in a ${st[1]} style.${spotNote} Scope of change: ${it[1]}. Make it tidy, well organized and practical, with real purchasable furniture, cohesive colors and good lighting.${note ? ` The owner's request (Korean): ${note}.` : ""} ${extra}`;
+  const prompt = `Redesign this ${space}. Style: ${st[1]}.${spotNote} Scope of change: ${it[1]} (apply the style only within this scope). Make it look like a curated, Pinterest-worthy personal space with real purchasable furniture, cohesive colors and layered lighting.${note ? ` The owner's request (Korean): ${note}.` : ""} ${extra}`;
 
   const fd = new FormData();
   fd.append("prompt",
-    `Edit the reference photo of this space (a whole room or just one spot of a home) into a professionally styled interior. Keep the exact same camera angle, framing and perspective, and keep the existing walls, windows, doors and floor in place. ${prompt} Photorealistic interior photography, natural daylight, high detail. No people, no text, no watermark.`);
+    `Edit the reference photo of this space (a whole room or just one spot of a home) into a professionally styled interior. Keep the exact same camera angle, framing and perspective, and keep the existing walls, windows, doors and floor in place. ${prompt} Photorealistic interior photography with the lighting described in the style, high detail. No people, no text, no watermark.`);
   fd.append("input_image_0", ref, "room.jpg");
   fd.append("width", String(w));
   fd.append("height", String(h));

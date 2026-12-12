@@ -8,12 +8,36 @@ const SPACES = [
   { id: "wall", label: "선반·벽", code: "WAL" },
 ];
 const STYLES = [
-  { id: "auto", label: "AI 추천", code: "AI" }, { id: "modern", label: "모던", code: "MOD" },
-  { id: "minimal", label: "미니멀", code: "MIN" }, { id: "scandi", label: "북유럽", code: "SCN" },
-  { id: "japandi", label: "재팬디", code: "JPD" }, { id: "wood", label: "우드톤", code: "WOD" },
-  { id: "midcentury", label: "미드센추리", code: "MCM" }, { id: "vintage", label: "빈티지", code: "VTG" },
+  { id: "auto", label: "AI 추천", code: "AI" },
+  { id: "midcentury", label: "미드센추리", code: "MCM" }, { id: "retro70", label: "레트로", code: "R70" },
+  { id: "bauhaus", label: "바우하우스", code: "BHS" }, { id: "sunset", label: "선셋 무드", code: "SUN" },
+  { id: "cozygreen", label: "코지 그린", code: "GRN" }, { id: "maximal", label: "맥시 레트로", code: "MAX" },
+  { id: "colorpop", label: "컬러팝", code: "POP" }, { id: "jungle", label: "플랜테리어", code: "PLT" },
+  { id: "showa", label: "쇼와 레트로", code: "SHW" }, { id: "listening", label: "리스닝룸", code: "LST" },
+  { id: "library", label: "체커 서재", code: "LIB" }, { id: "wabisabi", label: "와비사비", code: "WAB" },
+  { id: "cafe", label: "카페 무드", code: "CAF" }, { id: "boho", label: "보헤미안", code: "BOH" },
+  { id: "chrome", label: "모던 크롬", code: "CHR" }, { id: "artposter", label: "아트 포스터", code: "ART" },
+  { id: "modern", label: "모던", code: "MOD" }, { id: "minimal", label: "미니멀", code: "MIN" },
+  { id: "scandi", label: "북유럽", code: "SCN" }, { id: "japandi", label: "재팬디", code: "JPD" },
+  { id: "wood", label: "우드톤", code: "WOD" }, { id: "vintage", label: "빈티지", code: "VTG" },
   { id: "hotel", label: "호텔식", code: "HTL" },
 ];
+// AI 추천: 찍을 때마다 공간에 어울리는 핀터레스트 무드 중 하나를 골라 분석·사진에 똑같이 적용
+const AUTO_POOL = {
+  balcony: ["cafe", "boho", "chrome", "sunset", "jungle", "wabisabi"],
+  desk: ["bauhaus", "artposter", "chrome", "midcentury", "jungle", "colorpop"],
+  bedside: ["midcentury", "sunset", "wabisabi", "retro70", "cozygreen", "showa"],
+  wall: ["library", "maximal", "listening", "artposter", "bauhaus", "jungle"],
+  kitchen: ["showa", "jungle", "chrome", "wabisabi", "colorpop"],
+  office: ["bauhaus", "chrome", "midcentury", "listening", "artposter"],
+  workroom: ["bauhaus", "chrome", "jungle", "maximal", "artposter"],
+};
+const AUTO_DEFAULT = ["midcentury", "retro70", "bauhaus", "sunset", "cozygreen", "maximal", "colorpop", "jungle", "showa", "listening", "library", "wabisabi", "boho", "artposter"];
+function pickStyle() {
+  if (S.style !== "auto") return S.style;
+  const pool = AUTO_POOL[S.space] || AUTO_DEFAULT;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
 const BUDGETS = ["~50만", "50~200만", "200만+"];
 const INTENSITY = ["소품·컬러만", "조명·패브릭", "가구 일부 교체", "가구 대부분 교체", "전면 스타일링"];
 // 제휴 링크가 생기면 여기만 바꾸면 됩니다 ({q} = 검색어)
@@ -216,11 +240,14 @@ async function develop() {
     // 분석과 사진 생성을 동시에 시작 → 기다리는 시간이 둘 중 긴 쪽만큼으로 줄어듦
     const fd = new FormData();
     fd.append("photoUrl", S.photo.visionUrl);
-    for (const k of ["space", "style", "budget", "intensity", "note"]) fd.append(k, String(S[k]));
+    const style = pickStyle(); S.usedStyle = style;
+    for (const k of ["space", "budget", "intensity", "note"]) fd.append(k, String(S[k]));
+    fd.append("style", style);
     const [w, h] = outSize(S.photo.w, S.photo.h);
     const fd2 = new FormData();
     fd2.append("ref", S.photo.refBlob, "ref.jpg");
-    for (const k of ["space", "style", "intensity", "note"]) fd2.append(k, String(S[k]));
+    for (const k of ["space", "intensity", "note"]) fd2.append(k, String(S[k]));
+    fd2.append("style", style);
     fd2.append("w", String(w)); fd2.append("h", String(h));
 
     const pAnalyze = post("/api/analyze", fd).then(a => {
