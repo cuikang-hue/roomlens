@@ -6,6 +6,9 @@ const SPACES = [
   { id: "corner", label: "코너", code: "CRN" }, { id: "balcony", label: "베란다", code: "BAL" },
   { id: "bedside", label: "침대 옆", code: "BSD" }, { id: "desk", label: "책상", code: "DSK" },
   { id: "wall", label: "선반·벽", code: "WAL" },
+  // 실외: 캠핑장·마당·옥상·공원
+  { id: "camp", label: "캠핑장", code: "CMP" }, { id: "yard", label: "마당·테라스", code: "YRD" },
+  { id: "rooftop", label: "옥상", code: "ROF" }, { id: "park", label: "피크닉", code: "PIC" },
 ];
 const STYLES = [
   { id: "auto", label: "AI 추천", code: "AI" },
@@ -17,6 +20,9 @@ const STYLES = [
   { id: "library", label: "체커 서재", code: "LIB" }, { id: "wabisabi", label: "와비사비", code: "WAB" },
   { id: "cafe", label: "카페 무드", code: "CAF" }, { id: "boho", label: "보헤미안", code: "BOH" },
   { id: "chrome", label: "모던 크롬", code: "CHR" }, { id: "artposter", label: "아트 포스터", code: "ART" },
+  { id: "campin", label: "홈캠핑", code: "HCP" }, { id: "campcozy", label: "감성 캠핑", code: "CZY" },
+  { id: "campblack", label: "블랙 캠핑", code: "BLK" }, { id: "glamping", label: "글램핑", code: "GLM" },
+  { id: "picnic", label: "피크닉", code: "PCN" },
   { id: "modern", label: "모던", code: "MOD" }, { id: "minimal", label: "미니멀", code: "MIN" },
   { id: "scandi", label: "북유럽", code: "SCN" }, { id: "japandi", label: "재팬디", code: "JPD" },
   { id: "wood", label: "우드톤", code: "WOD" }, { id: "vintage", label: "빈티지", code: "VTG" },
@@ -24,7 +30,11 @@ const STYLES = [
 ];
 // AI 추천: 찍을 때마다 공간에 어울리는 핀터레스트 무드 중 하나를 골라 분석·사진에 똑같이 적용
 const AUTO_POOL = {
-  balcony: ["cafe", "boho", "chrome", "sunset", "jungle", "wabisabi"],
+  balcony: ["cafe", "boho", "chrome", "sunset", "jungle", "wabisabi", "campin"],
+  camp: ["campcozy", "campblack", "glamping"],
+  yard: ["campcozy", "glamping", "picnic", "boho"],
+  rooftop: ["glamping", "campcozy", "campblack", "boho"],
+  park: ["picnic", "campcozy", "glamping"],
   desk: ["bauhaus", "artposter", "chrome", "midcentury", "jungle", "colorpop"],
   bedside: ["midcentury", "sunset", "wabisabi", "retro70", "cozygreen", "showa"],
   wall: ["library", "maximal", "listening", "artposter", "bauhaus", "jungle"],
@@ -32,7 +42,7 @@ const AUTO_POOL = {
   office: ["bauhaus", "chrome", "midcentury", "listening", "artposter"],
   workroom: ["bauhaus", "chrome", "jungle", "maximal", "artposter"],
 };
-const AUTO_DEFAULT = ["midcentury", "retro70", "bauhaus", "sunset", "cozygreen", "maximal", "colorpop", "jungle", "showa", "listening", "library", "wabisabi", "boho", "artposter"];
+const AUTO_DEFAULT = ["campin", "midcentury", "retro70", "bauhaus", "sunset", "cozygreen", "maximal", "colorpop", "jungle", "showa", "listening", "library", "wabisabi", "boho", "artposter"];
 function pickStyle() {
   if (S.style !== "auto") return S.style;
   const pool = AUTO_POOL[S.space] || AUTO_DEFAULT;
@@ -349,7 +359,7 @@ function cameraView() {
       <button class="shutter" data-a="shoot" aria-label="${S.photo ? "현상하기" : "촬영"}"><span class="face"></span></button>
       <button class="side budget" data-a="budget" aria-label="예산 ${BUDGETS[S.budget]}원"><b>₩</b><i class="pips">${BUDGETS.map((_, i) => `<u class="${i <= S.budget ? "on" : ""}"></u>`).join("")}</i><small>${BUDGETS[S.budget]}</small></button>
     </footer>
-    <p class="hint">${S.remaining === 0 ? "오늘 무료 필름을 다 썼어요 · 내일 다시 충전돼요" : S.photo ? "셔터 = AI 현상 · NEW = 다시 찍기" : "방 전체도, 코너·책상·침대 옆도 OK · 셔터 = 촬영"}</p>
+    <p class="hint">${S.remaining === 0 ? "오늘 무료 필름을 다 썼어요 · 내일 다시 충전돼요" : S.photo ? "셔터 = AI 현상 · NEW = 다시 찍기" : "방·코너·베란다도, 캠핑장·마당도 OK · 셔터 = 촬영"}</p>
   </div>
   ${S.memo ? `<div class="sheet-bg" data-a="memo-close"><div class="sheet" data-stop>
     <h3>요청 메모</h3><p>AI 디자이너에게 전할 말을 적어 주세요.</p>

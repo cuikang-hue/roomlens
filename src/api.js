@@ -15,9 +15,11 @@ const CONFIG = {
   DAILY_IMAGE_CAP: 2000, // 전체 사용자 합계 하루 최대 사진 수 — 요금 폭탄 방지 (1장 약 4원 → 하루 최대 약 8,000원)
 };
 
-const SPACES = { living: "거실", bedroom: "침실", studio: "원룸", office: "사무실", workroom: "작업실", kitchen: "주방", corner: "방 코너", balcony: "베란다", bedside: "침대 옆(협탁 주변)", desk: "책상 주변", wall: "선반·벽면" };
+const SPACES = { living: "거실", bedroom: "침실", studio: "원룸", office: "사무실", workroom: "작업실", kitchen: "주방", corner: "방 코너", balcony: "베란다", bedside: "침대 옆(협탁 주변)", desk: "책상 주변", wall: "선반·벽면", camp: "캠핑장 사이트", yard: "마당·테라스", rooftop: "옥상", park: "공원·피크닉 자리" };
 // 방 전체가 아니라 일부를 찍는 모드
 const SPOTS = new Set(["corner", "balcony", "bedside", "desk", "wall"]);
+// 실외 모드: 벽·창문 대신 땅·하늘·나무를 그대로 두고 캠핑·피크닉 용품으로 꾸밈
+const OUTDOOR = new Set(["camp", "yard", "rooftop", "park"]);
 // 스타일 레시피: [한국어 이름, 영어 레시피(대표 가구·소재·색·조명·분위기)]
 // 핀터레스트·샤오홍슈에서 반응 좋은 "나만의 공간" 무드 위주
 const STYLES = {
@@ -38,6 +40,11 @@ const STYLES = {
   boho: ["보헤미안 나이트", "bohemian night: rattan and rope armchairs with cushions, aztec kilim rug, round rattan coffee table, jute pouf, glowing moon lamp, small table lamps, large tropical plants in baskets, candle lantern; warm evening glow"],
   chrome: ["모던 크롬", "modern Korean apartment gallery look: modular chrome-and-glass cabinet displaying ceramics, wire-mesh designer chairs, chrome round glass side table, vintage glass dome pendant, bonsai and small potted trees, terracotta floor tiles; golden-hour light"],
   artposter: ["아트 포스터", "art-poster cozy home: large quirky illustrated art poster, glowing mushroom lamps, round wooden bistro table with wooden chairs, brass branch chandelier with globe bulbs, potted plants on the windowsill, glass coffee table stacked with design magazines, persian rug, bookshelf; warm evening light"],
+  campcozy: ["감성 캠핑", "cozy emotional camping: ivory cotton bell tent or tarp, low wooden folding chairs with wool blankets, wooden roll-top mini table, vintage-style LED oil lanterns and warm string lights, kilim rug on the ground, enamel mugs and a kettle, small fire pit; warm dusk glow"],
+  campblack: ["블랙 캠핑", "black and khaki tactical camping: khaki tarp, black aluminum low chairs, black folding aluminum table and IGT-style rack, black metal lanterns, cast-iron skillet, khaki storage boxes, coyote rug; moody night with lantern light"],
+  glamping: ["글램핑", "glamping: large canvas bell tent with a cozy bed of cushions, rattan chairs, wooden low table, layered rugs, warm fairy lights and lanterns, potted plants, candles; magical evening glow"],
+  picnic: ["피크닉", "aesthetic picnic: checkered picnic mat, wicker picnic basket, portable wooden mini table with fruit and drinks, small folding chairs, cushions, sun umbrella or shade tarp, bunting; bright sunny daylight"],
+  campin: ["홈캠핑", "camping gear used as home interior: wooden folding camping chairs and a canvas director chair, portable low folding tables as side and coffee tables, camping lanterns and LED mood lamps as lighting, warm string lights on the wall, wool blanket, kilim rug, storage crates, plants; cozy indoor camping mood with warm lantern glow"],
   modern: ["모던", "clean modern: sleek low sofa, neutral greys and white, matte black accents, minimal decor; soft daylight"],
   minimal: ["미니멀", "warm minimalist: few essential pieces, light oak, cream and beige textiles, hidden storage, uncluttered surfaces; soft natural light"],
   scandi: ["북유럽", "Scandinavian: light oak furniture, white walls, wool throw, simple pendant, green plants, soft grey textiles; bright daylight"],
@@ -59,7 +66,7 @@ const INTENSITY = [
   ["전면 스타일링", "fully restyle the room with all-new furniture, lighting, wall color and finishes"],
 ];
 
-const SPACE_EN = { living: "living room", bedroom: "bedroom", studio: "studio apartment", office: "office", workroom: "workshop", kitchen: "kitchen", corner: "room corner", balcony: "balcony / veranda", bedside: "bedside nook with a nightstand", desk: "desk setup", wall: "wall and shelf area" };
+const SPACE_EN = { living: "living room", bedroom: "bedroom", studio: "studio apartment", office: "office", workroom: "workshop", kitchen: "kitchen", corner: "room corner", balcony: "balcony / veranda", bedside: "bedside nook with a nightstand", desk: "desk setup", wall: "wall and shelf area", camp: "campsite", yard: "backyard / terrace", rooftop: "rooftop", park: "picnic spot in a park" };
 
 /* ── 출시용 사용량 카운터 (D1) ─────────────────────────────
    kind: "img"(사진 생성) | "ana"(분석). 네트워크별·전체 하루 횟수를 셈.
@@ -179,13 +186,14 @@ function analysisPrompt(o) {
 ${o.note ? "- 사용자 요청: " + String(o.note).slice(0, 200) : ""}
 
 ${SPOTS.has(o.space) ? `이 사진은 방 전체가 아니라 "${SPACES[o.space]}" 한 부분만 찍은 것입니다. 사진에 보이는 그 자리만 나만의 공간으로 꾸미는 제안을 하세요. 작은 공간이므로 아이템은 이 자리에 실제로 들어가는 크기로 고르세요.
-` : ""}창문·문·벽 위치·바닥·천장은 그대로라고 가정하고, 변화 강도 범위 안에서 가구 배치·조명·컬러·패브릭·소품으로 개선안을 만드세요.
+` : ""}${OUTDOOR.has(o.space) ? `이 사진은 실외("${SPACES[o.space]}")입니다. 땅·잔디·데크·나무·하늘·주변 풍경은 그대로 두고, 캠핑의자·휴대용 미니 탁자·캠핑 랜턴·타프·러그·스트링 조명 같은 캠핑·피크닉 용품으로 꾸미는 제안을 하세요.
+` : "창문·문·벽 위치·바닥·천장은 그대로라고 가정하고, "}변화 강도 범위 안에서 가구 배치·조명·컬러·패브릭·소품으로 개선안을 만드세요.${/^(camp|glamping|picnic)/.test(o.style) ? " 아이템은 캠핑의자·미니 탁자·캠핑 랜턴·무드등 같은 캠핑 용품 위주로 고르세요." : ""}
 한국에서 쉽게 살 수 있는 아이템으로, 쇼핑몰에서 바로 검색되는 짧은 한국어 검색어를 붙이세요.
-방 전체가 아니어도 됩니다. 코너·베란다·침대 옆·책상·선반·벽면처럼 공간의 일부만 보여도 그 부분을 꾸미는 제안을 하세요.
-사람 얼굴, 음식, 문서, 바깥 거리처럼 꾸밀 실내·베란다 공간이 전혀 없는 사진일 때만 notRoom을 true로 하세요.
+방 전체가 아니어도 됩니다. 코너·베란다·침대 옆·책상·선반·벽면처럼 공간의 일부만 보여도 그 부분을 꾸미는 제안을 하세요. 캠핑장·마당·테라스·옥상·잔디밭 같은 실외도 꾸밀 수 있는 공간입니다.
+사람 얼굴 클로즈업, 음식, 문서, 차도처럼 꾸밀 공간이 전혀 없는 사진일 때만 notRoom을 true로 하세요.
 
 반드시 아래 JSON 하나만 출력하세요. 설명 문장 금지. imagePrompt만 영어, 나머지는 한국어.
-{"notRoom":false,"styleName":"짧은 스타일 이름","spaceSummary":"현재 공간 상태 2문장","palette":[{"name":"색 이름","hex":"#RRGGBB"}],"problems":["문제점"],"layout":[{"title":"배치 제안","detail":"구체적 위치와 이유 1~2문장"}],"items":[{"name":"아이템","category":"가구|조명|패브릭|수납|소품|식물","why":"필요한 이유 1문장","keyword":"쇼핑 검색어","price":"예: 10~20만원"}],"imagePrompt":"English. Describe the redesigned version of THIS exact space (a whole room or just a corner, desk, bedside or balcony — keep the same framing): name each furniture piece, material and color, where it sits relative to the window/walls, the lighting and wall color. ${it[1]}. Style: ${st[1]}."}
+{"notRoom":false,"styleName":"짧은 스타일 이름","spaceSummary":"현재 공간 상태 2문장","palette":[{"name":"색 이름","hex":"#RRGGBB"}],"problems":["문제점"],"layout":[{"title":"배치 제안","detail":"구체적 위치와 이유 1~2문장"}],"items":[{"name":"아이템","category":"가구|조명|패브릭|수납|소품|식물|캠핑용품","why":"필요한 이유 1문장","keyword":"쇼핑 검색어","price":"예: 10~20만원"}],"imagePrompt":"English. Describe the redesigned version of THIS exact space (a whole room, just a corner, desk, bedside or balcony, or an outdoor spot like a campsite — keep the same framing): name each furniture piece, material and color, where it sits relative to the window/walls, the lighting and wall color. ${it[1]}. Style: ${st[1]}."}
 palette 4개, problems 2~3개, layout 3~4개, items 4~6개.`;
 }
 
@@ -233,7 +241,7 @@ async function analyze(req, env) {
     const a = await runVision(env, analysisPrompt(o), dataUrl);
     if (!a) return json({ error: "AI 답을 읽지 못했어요. 다시 셔터를 눌러 주세요." }, 502);
     if (a.notRoom || !Array.isArray(a.items) || !a.items.length)
-      return json({ error: "꾸밀 공간을 찾지 못했어요. 방 전체나 코너·책상·침대 옆·베란다처럼 꾸미고 싶은 곳을 찍어 주세요." }, 422);
+      return json({ error: "꾸밀 공간을 찾지 못했어요. 방·코너·책상·베란다나 캠핑장·마당처럼 꾸미고 싶은 곳을 찍어 주세요." }, 422);
     if (!ownerA) await countUse(req, env, "ana");
     return json(a);
   } catch (e) {
@@ -260,12 +268,13 @@ async function render(req, env) {
   const note = String(form.get("note") || "").slice(0, 200);
   const extra = String(form.get("prompt") || "").slice(0, 1200);
   const spotKey = String(form.get("space") || "");
-  const spotNote = SPOTS.has(spotKey) ? ` This photo shows only part of a home (${space}); restyle just this spot and keep the exact same framing, do not zoom out or show the rest of the room.` : "";
+  const outdoor = OUTDOOR.has(spotKey);
+  const spotNote = outdoor ? ` This is an outdoor ${space}; keep the ground, grass or deck, trees, sky and surroundings exactly as they are, and style it with camping and picnic gear (camping chairs, portable mini tables, camping lanterns, tarp, rugs, string lights).` : SPOTS.has(spotKey) ? ` This photo shows only part of a home (${space}); restyle just this spot and keep the exact same framing, do not zoom out or show the rest of the room.` : "";
   const prompt = `Redesign this ${space}. Style: ${st[1]}.${spotNote} Scope of change: ${it[1]} (apply the style only within this scope). Make it look like a curated, Pinterest-worthy personal space with real purchasable furniture, cohesive colors and layered lighting.${note ? ` The owner's request (Korean): ${note}.` : ""} ${extra}`;
 
   const fd = new FormData();
   fd.append("prompt",
-    `Edit the reference photo of this space (a whole room or just one spot of a home) into a professionally styled interior. Keep the exact same camera angle, framing and perspective, and keep the existing walls, windows, doors and floor in place. ${prompt} Photorealistic interior photography with the lighting described in the style, high detail. No people, no text, no watermark.`);
+    `${outdoor ? "Edit the reference photo of this outdoor spot into a beautifully styled camping / outdoor living scene. Keep the exact same camera angle, framing and perspective." : "Edit the reference photo of this space (a whole room or just one spot of a home) into a professionally styled interior. Keep the exact same camera angle, framing and perspective, and keep the existing walls, windows, doors and floor in place."} ${prompt} Photorealistic ${outdoor ? "outdoor lifestyle" : "interior"} photography with the lighting described in the style, high detail. No people, no text, no watermark.`);
   fd.append("input_image_0", ref, "room.jpg");
   fd.append("width", String(w));
   fd.append("height", String(h));
