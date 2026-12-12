@@ -14,10 +14,10 @@ const html = `<!doctype html>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="description" content="방 전체도, 코너·책상·침대 옆도 찍으면 AI가 나만의 공간으로 꾸며주는 카메라">
-<title>홈렌즈 - AI 인테리어 카메라</title>
+<title>룸렌즈 - AI 인테리어 카메라</title>
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="홈렌즈 HOMELENS">
-<meta property="og:title" content="홈렌즈 · 나만의 공간, 찍으면 꾸며져요">
+<meta property="og:site_name" content="룸렌즈 ROOMLENS">
+<meta property="og:title" content="룸렌즈 · 나만의 공간, 찍으면 꾸며져요">
 <meta property="og:description" content="방 전체도, 코너·책상·침대 옆·베란다도 찍기만 하면 AI가 꾸민 모습과 살 수 있는 아이템을 보여줘요. 하루 10번 무료.">
 <meta property="og:url" content="__ORIGIN__/">
 <meta property="og:image" content="__ORIGIN__/og.png">

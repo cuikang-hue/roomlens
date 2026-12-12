@@ -254,9 +254,9 @@ async function develop() {
 async function save() {
   if (!S.afterBlob) return;
   const ext = S.afterBlob.type === "image/png" ? "png" : "jpg";
-  const file = new File([S.afterBlob], `homelens.${ext}`, { type: S.afterBlob.type });
+  const file = new File([S.afterBlob], `roomlens.${ext}`, { type: S.afterBlob.type });
   try {
-    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: "홈렌즈 인테리어 제안" }); return; }
+    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: "룸렌즈 인테리어 제안" }); return; }
   } catch (e) { if (e?.name === "AbortError") return; }
   const a = document.createElement("a"); a.href = S.afterUrl; a.download = file.name; a.click();
   flash("저장했어요");
@@ -287,7 +287,7 @@ function cameraView() {
   const pos = ((S.intensity - 1) / 4) * 100;
   return `<div class="cam">
     <header class="plate">
-      <div class="logo"><span class="led"></span>HOMELENS</div>
+      <div class="logo"><span class="led"></span>ROOMLENS</div>
       <div class="keys">
         <button class="key ${S.grid ? "lit" : ""}" data-a="grid" aria-label="격자">${ICON.grid}<span>GRID</span></button>
         <button class="key" data-a="${S.photo ? "clear" : "flip"}" aria-label="${S.photo ? "다시 찍기" : "카메라 전환"}">${ICON.cam}<span>${S.photo ? "NEW" : "FLIP"}</span></button>

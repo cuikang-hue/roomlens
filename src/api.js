@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────
-// 홈렌즈(HOMELENS) · Cloudflare Workers 버전 (서버 부분)
+// 룸렌즈(ROOMLENS) · Cloudflare Workers 버전 (서버 부분)
 // 무료: Workers AI 무료 사용량(하루 10,000 뉴런, 매일 09:00 KST 초기화)
 // 필요한 설정: Workers AI 바인딩 "AI" + D1 바인딩 "DB" (wrangler.toml에 적혀 있어 배포 때 자동 생성)
 // ─────────────────────────────────────────────────────────────
@@ -306,7 +306,7 @@ async function route(req, env) {
 
 const ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#131312"/><circle cx="256" cy="256" r="150" fill="#2b2b29"/><circle cx="256" cy="256" r="118" fill="#d9d8d4"/><circle cx="330" cy="190" r="16" fill="#e5402f"/><path d="M110 110h60M110 110v60M402 110h-60M402 110v60M110 402h60M110 402v-60M402 402h-60M402 402v-60" stroke="#ece7df" stroke-width="18" stroke-linecap="round"/></svg>`;
 const MANIFEST = JSON.stringify({
-  name: "홈렌즈 - AI 인테리어 카메라", short_name: "홈렌즈", start_url: "/", display: "standalone",
+  name: "룸렌즈 - AI 인테리어 카메라", short_name: "룸렌즈", start_url: "/", display: "standalone",
   background_color: "#131312", theme_color: "#131312", lang: "ko",
   icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any maskable" }],
 });
